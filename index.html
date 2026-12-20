@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Firebase Admin Panel — Full Tool</title>
+<style>
+  :root {
+    --bg: #0a0c0f; --panel: #12161b; --panel2: #171c23;
+    --border: #242c36; --accent: #f5c542; --accent2: #7ee787;
+    --text: #e6e9ee; --muted: #8893a2; --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Consolas', 'Courier New', monospace; background: var(--bg); color: var(--text); }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #0d1014; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 15px; margin: 0; color: var(--accent); letter-spacing: 1.5px; }
+  .badge { padding: 3px 10px; border-radius: 4px; background: #1d242e; color: var(--accent); font-size: 11px; margin-left: 8px; }
+  .grid { display: grid; grid-template-columns: 340px 1fr; height: calc(100vh - 52px); }
+  aside { background: var(--panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; }
+  main { padding: 16px; overflow-y: auto; }
+  label { display: block; font-size: 11px; color: var(--muted); margin: 12px 0 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+  input, textarea, select, button { font-family: inherit; }
+  input, textarea, select { width: 100%; background: #0e1217; border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  textarea { min-height: 110px; resize: vertical; }
+  button { background: var(--accent); border: none; color: #111; padding: 9px 14px; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 8px; font-size: 13px; transition: opacity .15s; }
+  button:hover { opacity: 0.85; }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.danger { background: var(--danger); color: #111; }
+  button.green { background: var(--accent2); color: #111; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 13px; color: var(--accent); letter-spacing: 1px; text-transform: uppercase; }
+  pre { background: #0e1217; border: 1px solid var(--border); padding: 12px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; max-height: 380px; overflow-y: auto; font-size: 12px; line-height: 1.5; }
+  .status { font-size: 11px; color: var(--muted); margin-top: 8px; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+  .key-list { max-height: 200px; overflow-y: auto; }
+  .key-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #0e1217; border: 1px solid var(--border); border-radius: 5px; margin-bottom: 5px; font-size: 12px; }
+  .key-item span { word-break: break-all; }
+  .key-item button { margin: 0; padding: 4px 8px; font-size: 11px; }
+  .toast { position: fixed; bottom: 20px; right: 20px; padding: 10px 16px; background: var(--accent); color: #111; border-radius: 6px; font-size: 12px; font-weight: bold; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 50; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;">
+    <h1>FIREBASE ADMIN TOOL</h1>
+    <span class="badge" id="modeBadge">RTDB</span>
+  </div>
+  <div class="badge" id="connBadge">DISCONNECTED</div>
+</header>
+
+<div class="grid">
+  <aside>
+    <label>Firebase DB URL</label>
+    <input id="dbUrl" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+
+    <label>Auth Token (optional)</label>
+    <input id="authToken" placeholder="ID token / custom token" />
+
+    <label>Mode</label>
+    <div class="row">
+      <button class="ghost" onclick="setMode('rtdb')">RTDB</button>
+      <button class="ghost" onclick="setMode('firestore')">Firestore</button>
+    </div>
+
+    <hr />
+
+    <label>Path</label>
+    <input id="path" value="/licenses" />
+
+    <button onclick="readPath()">READ / DUMP</button>
+
+    <label>JSON Body</label>
+    <textarea id="jsonInput" placeholder='{"key1":"value1"}'></textarea>
+    <div class="row">
+      <button onclick="writePath()">PUT</button>
+      <button class="ghost" onclick="updatePath()">PATCH</button>
+    </div>
+    <button class="danger" onclick="deletePath()">DELETE PATH</button>
+
+    <hr />
+
+    <label>Live Key Generator</label>
+    <div class="row">
+      <input id="keyPrefix" value="NIKU" />
+      <input id="keyExpiry" type="number" value="30" title="days" />
+    </div>
+    <div class="row">
+      <button class="green" onclick="generateAndPush()">GEN + PUSH</button>
+      <button class="ghost" onclick="generateOnly()">GEN ONLY</button>
+    </div>
+    <input id="generatedKey" readonly placeholder="generated key" style="margin-top:8px;" />
+
+    <hr />
+
+    <label>Quick Push (auto key)</label>
+    <div class="row">
+      <input id="quickCount" type="number" value="1" min="1" max="50" />
+      <button class="green" onclick="pushMultiple()">PUSH ×N</button>
+    </div>
+
+    <div class="status" id="status"></div>
+  </aside>
+
+  <main>
+    <div class="card">
+      <h2>Response</h2>
+      <pre id="output">// response yahan aayega</pre>
+    </div>
+
+    <div class="card">
+      <h2>Keys List (from /licenses)</h2>
+      <div class="key-list" id="keysList">
+        <p class="status">READ / DUMP dabao — keys yahan dikhengi</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Quick Actions</h2>
+      <div class="row">
+        <button class="ghost" onclick="readPath()">Refresh Keys</button>
+        <button class="ghost" onclick="testConnection()">Test Connection</button>
+        <button class="danger" onclick="clearAllKeys()">Clear All /licenses</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let MODE = 'rtdb';
+
+// ---------- helpers ----------
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+function setMode(m) {
+  MODE = m;
+  document.getElementById('modeBadge').textContent = m.toUpperCase();
+}
+function getBase() { return document.getElementById('dbUrl').value.trim().replace(/\/$/, ''); }
+function getAuthToken() { return document.getElementById('authToken').value.trim(); }
+function getAuthHeaders() {
+  const t = getAuthToken();
+  return t ? { 'Authorization': 'Bearer ' + t } : {};
+}
+function getPath() {
+  let p = document.getElementById('path').value.trim();
+  if (!p.startsWith('/')) p = '/' + p;
+  return p;
+}
+function rtdbUrl(path) {
+  let url = getBase() + path + '.json';
+  const t = getAuthToken();
+  if (t) url += (url.includes('?') ? '&' : '?') + 'auth=' + encodeURIComponent(t);
+  return url;
+}
+function show(data) {
+  document.getElementById('output').textContent =
+    typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  document.getElementById('status').textContent = 'OK @ ' + new Date().toLocaleTimeString();
+  document.getElementById('connBadge').textContent = 'CONNECTED';
+  document.getElementById('connBadge').style.color = 'var(--accent2)';
+}
+function showError(err) {
+  document.getElementById('output').textContent = 'ERROR: ' + err;
+  document.getElementById('status').textContent = 'FAILED';
+  document.getElementById('connBadge').textContent = 'ERROR';
+  document.getElementById('connBadge').style.color = 'var(--danger)';
+}
+
+// ---------- CRUD ----------
+async function testConnection() {
+  try {
+    const res = await fetch(rtdbUrl('/'), { headers: getAuthHeaders() });
+    if (res.ok) { show(await res.json()); toast('Connection OK'); }
+    else showError('HTTP ' + res.status + ' — check URL/token/rules');
+  } catch (e) { showError(e.message); }
+}
+
+async function readPath() {
+  try {
+    const res = await fetch(rtdbUrl(getPath()), { headers: getAuthHeaders() });
+    const data = await res.json();
+    show(data);
+    renderKeys(data);
+  } catch (e) { showError(e.message); }
+}
+
+async function writePath() {
+  try {
+    const body = JSON.parse(document.getElementById('jsonInput').value || '{}');
+    const res = await fetch(rtdbUrl(getPath()), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(body)
+    });
+    show(await res.json());
+    toast('PUT done');
+  } catch (e) { showError(e.message); }
+}
+
+async function updatePath() {
+  try {
+    const body = JSON.parse(document.getElementById('jsonInput').value || '{}');
+    const res = await fetch(rtdbUrl(getPath()), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(body)
+    });
+    show(await res.json());
+    toast('PATCH done');
+  } catch (e) { showError(e.message); }
+}
+
+async function deletePath() {
+  try {
+    const res = await fetch(rtdbUrl(getPath()), {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    show(await res.text() || 'DELETED');
+    toast('Path deleted');
+  } catch (e) { showError(e.message); }
+}
+
+async function clearAllKeys() {
+  if (!confirm('Poora /licenses clear karna hai?')) return;
+  document.getElementById('path').value = '/licenses';
+  await deletePath();
+  document.getElementById('keysList').innerHTML = '<p class="status">cleared</p>';
+}
+
+// ---------- key generator ----------
+function makeKey(prefix) {
+  const r = () => Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${r()}-${r()}-${r()}`;
+}
+function generateOnly() {
+  const prefix = document.getElementById('keyPrefix').value || 'NIKU';
+  document.getElementById('generatedKey').value = makeKey(prefix);
+  toast('Key generated');
+}
+
+async function pushKeyToDb(key, days) {
+  const expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
+  const body = {
+    key: key,
+    active: true,
+    createdAt: Date.now(),
+    expiresAt: expiresAt,
+    days: days
+  };
+  const res = await fetch(rtdbUrl('/licenses/' + key), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify(body)
+  });
+  return await res.json();
+}
+
+async function generateAndPush() {
+  try {
+    const prefix = document.getElementById('keyPrefix').value || 'NIKU';
+    const days = parseInt(document.getElementById('keyExpiry').value || '30', 10);
+    const key = makeKey(prefix);
+    document.getElementById('generatedKey').value = key;
+    const out = await pushKeyToDb(key, days);
+    show({ pushed_key: key, response: out });
+    toast('Key pushed: ' + key);
+    await readPath();
+  } catch (e) { showError(e.message); }
+}
+
+async function pushMultiple() {
+  try {
+    const prefix = document.getElementById('keyPrefix').value || 'NIKU';
+    const days = parseInt(document.getElementById('keyExpiry').value || '30', 10);
+    const count = parseInt(document.getElementById('quickCount').value || '1', 10);
+    const results = [];
+    for (let i = 0; i < count; i++) {
+      const key = makeKey(prefix);
+      await pushKeyToDb(key, days);
+      results.push(key);
+    }
+    show({ pushed: results });
+    toast(count + ' keys pushed');
+    await readPath();
+  } catch (e) { showError(e.message); }
+}
+
+// ---------- render keys ----------
+function renderKeys(data) {
+  const container = document.getElementById('keysList');
+  if (!data || typeof data !== 'object') {
+    container.innerHTML = '<p class="status">no keys found</p>';
+    return;
+  }
+  const entries = Object.entries(data);
+  if (!entries.length) {
+    container.innerHTML = '<p class="status">empty</p>';
+    return;
+  }
+  container.innerHTML = entries.map(([k, v]) => {
+    const active = v && typeof v === 'object' ? (v.active ? '✅' : '❌') : '•';
+    return `<div class="key-item">
+      <span>${active} ${k}</span>
+      <button class="danger" onclick="deleteKey('${k}')">DEL</button>
+    </div>`;
+  }).join('');
+}
+
+async function deleteKey(key) {
+  try {
+    const res = await fetch(rtdbUrl('/licenses/' + key), {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    show('deleted ' + key);
+    toast('Deleted: ' + key);
+    await readPath();
+  } catch (e) { showError(e.message); }
+}
+
+// init
+setMode('rtdb');
+</script>
+</body>
+</html>
